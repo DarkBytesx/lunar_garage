@@ -1,9 +1,9 @@
-# Lunar Garage (Rework v1.5)
+# Lunar Garage (Rework v1.6)
 
 A high-performance, modern FiveM garage and impound management system for **ESX Legacy**, completely overhauled with a sleek dark dashboard UI, live vehicle telemetry, vehicle personalization, and seamless key management.
 
 [![GitHub Release](https://img.shields.io/github/v/release/DarkBytesx/lunar_garage?color=orange&label=Release)](https://github.com/DarkBytesx/lunar_garage/releases/latest)
-[![Download ZIP](https://img.shields.io/badge/Download-lunar__garage.zip-success)](https://github.com/DarkBytesx/lunar_garage/releases/download/v1.5/lunar_garage.zip)
+[![Download ZIP](https://img.shields.io/badge/Download-lunar__garage.zip-success)](https://github.com/DarkBytesx/lunar_garage/releases/download/v1.6/lunar_garage.zip)
 
 ---
 
@@ -60,6 +60,13 @@ A high-performance, modern FiveM garage and impound management system for **ESX 
 ---
 
 ## 🛠️ Recent Fixes & Improvements
+
+### Version 1.6
+- **Admin `/addgarage [id] [plate]` Command**:
+  - Restricted to groups configured in `Config.AdminGroup` (default `{ 'admin', 'superadmin' }`).
+  - Allows an admin sitting in an **unowned** vehicle to assign it directly to a target player (`id`).
+  - **Without a plate argument (`/addgarage [id]`)**: Keeps the vehicle's current plate, retains the spawned vehicle outside (`stored = 0`), tracks it in `activeVehicles`, and gives the target player the vehicle keys.
+  - **With a custom plate (`/addgarage [id] [plate]`)**: Validates the custom plate (1–8 characters, unused), stores the vehicle in the player's garage (`stored = 1`), and deletes the spawned vehicle entity.
 
 ### Version 1.5
 - **Verbose Diagnostics & Comprehensive Debug Mode (`Config.Debug`)**: Added detailed debug logging across both client (F8 console) and server terminal for every stage of the vehicle lifecycle (take out, retrieve, save, lock status, and key granting/removal).

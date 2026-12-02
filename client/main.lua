@@ -659,3 +659,47 @@ CreateThread(function()
         })
     end
 end)
+
+lib.callback.register('lunar_garage:getCurrentVehicleForAdmin', function()
+    local vehicle = cache.vehicle
+    if not vehicle or vehicle == 0 then
+        vehicle = GetVehiclePedIsIn(cache.ped, false)
+    end
+
+    if not vehicle or vehicle == 0 then
+        return { error = 'not_in_vehicle' }
+    end
+
+    local props = lib.getVehicleProperties(vehicle)
+    if not props or not props.plate then
+        return { error = 'no_props' }
+    end
+
+    props.plate = string.strtrim and props.plate:strtrim(' ') or props.plate:match('^%s*(.-)%s*$')
+    props.fuelLevel = GetVehicleFuel(vehicle)
+    props.bodyHealth = math.floor(GetVehicleBodyHealth(vehicle) + 0.5)
+    props.engineHealth = math.floor(GetVehicleEngineHealth(vehicle) + 0.5)
+
+    local dbType = 'car'
+    if IsThisModelAPlane(props.model) or IsThisModelAHeli(props.model) then
+        dbType = 'air'
+    elseif IsThisModelABoat(props.model) or IsThisModelAJetski(props.model) then
+        dbType = 'boat'
+    end
+
+    local netId = NetworkGetEntityIsNetworked(vehicle) and NetworkGetNetworkIdFromEntity(vehicle) or nil
+    local modelName = GetDisplayNameFromVehicleModel(props.model)
+
+    if Config.Debug then
+        print(string.format('^3[lunar_garage:DEBUG:CLIENT]^7 getCurrentVehicleForAdmin -> plate: "%s", type: "%s", netId: %s, model: %s',
+            tostring(props.plate), dbType, tostring(netId), tostring(modelName)
+        ))
+    end
+
+    return {
+        props = props,
+        type = dbType,
+        netId = netId,
+        modelName = modelName
+    }
+end)

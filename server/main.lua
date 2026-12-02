@@ -251,7 +251,7 @@ lib.callback.register('lunar_garage:takeOutVehicle', function(source, index, pla
         local garage = Config.Garages[index]
         local coords = garage.SpawnPosition
         local props = json.decode(vehicle.mods or vehicle.vehicle)
-        local entity = Utils.createVehicle(props.model, coords, type)
+        local entity = Utils.createVehicle(props.model, coords, type, source)
 
         if entity == 0 then
             if Config.Debug then
@@ -394,7 +394,7 @@ lib.callback.register('lunar_garage:retrieveVehicle', function(source, index, pl
         local coords = impound.SpawnPosition
         local props = json.decode(vehicle.mods or vehicle.vehicle) or {}
         props.plate = plate
-        local entity = Utils.createVehicle(props.model, coords, type)
+        local entity = Utils.createVehicle(props.model, coords, type, source)
 
         if entity == 0 then return false end
 
@@ -529,6 +529,153 @@ RegisterCommand('unhold', function(source, args)
         json.encode(data), plate
     })
     TriggerClientEvent('lunar_garage:showNotification', source, ('Police hold on vehicle [%s] has been released.'):format(plate), 'success')
+end, false)
+
+local function isPlayerAdmin(player)
+    if not player then return false end
+    local adminGroup = Config.AdminGroup
+    if type(adminGroup) == 'string' then
+        return player:hasGroup(adminGroup)
+    elseif type(adminGroup) == 'table' then
+        local groupSet = {}
+        for k, v in pairs(adminGroup) do
+            if type(k) == 'number' and type(v) == 'string' then
+                groupSet[v] = true
+            elseif type(k) == 'string' and v then
+                groupSet[k] = true
+            end
+        end
+        return player:hasOneOfGroups(groupSet)
+    end
+    return false
+end
+
+RegisterCommand('addgarage', function(source, args)
+    if source == 0 then return end
+
+    local adminPlayer = Framework.getPlayerFromId(source)
+    if not isPlayerAdmin(adminPlayer) then
+        TriggerClientEvent('lunar_garage:showNotification', source, 'You do not have permission to use this command.', 'error')
+        return
+    end
+
+    local targetId = tonumber(args[1])
+    if not targetId then
+        TriggerClientEvent('lunar_garage:showNotification', source, 'Usage: /addgarage [id] [optional_plate]', 'error')
+        return
+    end
+
+    local targetPlayer = Framework.getPlayerFromId(targetId)
+    if not targetPlayer then
+        TriggerClientEvent('lunar_garage:showNotification', source, ('Player ID %s is not online.'):format(targetId), 'error')
+        return
+    end
+
+    local customPlate = nil
+    if args[2] then
+        local rawPlate = table.concat(args, ' ', 2)
+        customPlate = rawPlate:match('^%s*(.-)%s*$'):upper()
+        if customPlate == '' then
+            customPlate = nil
+        elseif #customPlate > 8 then
+            TriggerClientEvent('lunar_garage:showNotification', source, 'Plate cannot exceed 8 characters.', 'error')
+            return
+        end
+    end
+
+    local vehData = lib.callback.await('lunar_garage:getCurrentVehicleForAdmin', source)
+    if not vehData or vehData.error then
+        local msg = (vehData and vehData.error == 'not_in_vehicle')
+            and 'You must be inside a vehicle to use this command.'
+            or 'Failed to read vehicle data.'
+        TriggerClientEvent('lunar_garage:showNotification', source, msg, 'error')
+        return
+    end
+
+    local props = vehData.props
+    local currentPlate = props.plate and props.plate:match('^%s*(.-)%s*$') or ''
+    if currentPlate == '' then
+        TriggerClientEvent('lunar_garage:showNotification', source, 'Invalid vehicle plate.', 'error')
+        return
+    end
+
+    local existingCurrent = MySQL.single.await(Queries.getVehicleByPlate, { currentPlate })
+    if existingCurrent then
+        TriggerClientEvent('lunar_garage:showNotification', source, ('Vehicle [%s] is already owned by someone.'):format(currentPlate), 'error')
+        return
+    end
+
+    local finalPlate = currentPlate
+    local stored = 0
+
+    if customPlate then
+        local existingCustom = MySQL.single.await(Queries.getVehicleByPlate, { customPlate })
+        if existingCustom then
+            TriggerClientEvent('lunar_garage:showNotification', source, ('Plate [%s] is already in use.'):format(customPlate), 'error')
+            return
+        end
+
+        props.plate = customPlate
+        finalPlate = customPlate
+        stored = 1
+    end
+
+    if Config.Debug then
+        print(string.format('^3[lunar_garage:DEBUG:SERVER]^7 /addgarage -> admin: %s, target: %s (%s), plate: "%s", stored: %s, type: "%s"',
+            tostring(source), tostring(targetId), tostring(targetPlayer:getIdentifier()), finalPlate, tostring(stored), tostring(vehData.type)
+        ))
+    end
+
+    if Framework.name == 'es_extended' then
+        MySQL.insert.await(Queries.addVehicle, {
+            targetPlayer:getIdentifier(),
+            finalPlate,
+            json.encode(props),
+            vehData.type or 'car',
+            stored
+        })
+    elseif Framework.name == 'qb-core' then
+        local license = GetPlayerIdentifierByType(targetId, 'license') or targetPlayer:getIdentifier()
+        MySQL.insert.await(Queries.addVehicle, {
+            license,
+            targetPlayer:getIdentifier(),
+            vehData.modelName or tostring(props.model),
+            tostring(props.model),
+            json.encode(props),
+            finalPlate,
+            stored,
+            vehData.type or 'car',
+            stored
+        })
+    end
+
+    if stored == 1 then
+        if vehData.netId and vehData.netId ~= 0 then
+            local entity = NetworkGetEntityFromNetworkId(vehData.netId)
+            if entity and entity ~= 0 and DoesEntityExist(entity) then
+                DeleteEntity(entity)
+            end
+        end
+
+        TriggerClientEvent('lunar_garage:showNotification', source, ('Vehicle [%s] added to player #%s\'s garage.'):format(finalPlate, targetId), 'success')
+        if targetId ~= source then
+            TriggerClientEvent('lunar_garage:showNotification', targetId, ('An admin has added a vehicle [%s] to your garage.'):format(finalPlate), 'success')
+        end
+    else
+        if vehData.netId and vehData.netId ~= 0 then
+            local entity = NetworkGetEntityFromNetworkId(vehData.netId)
+            if entity and entity ~= 0 and DoesEntityExist(entity) then
+                activeVehicles[finalPlate] = entity
+            end
+        end
+
+        giveVehicleKey(targetId, finalPlate, vehData.netId)
+
+        TriggerClientEvent('lunar_garage:showNotification', source, ('Vehicle [%s] assigned to player #%s and keys given.'):format(finalPlate, targetId), 'success')
+        if targetId ~= source then
+            TriggerClientEvent('lunar_garage:showNotification', targetId, ('An admin has assigned vehicle [%s] to you and given you the keys.'):format(finalPlate), 'success')
+        end
+    end
 end, false)
 
 lib.callback.register('lunar_garage:toggleVehicleFavorite', function(source, plate)

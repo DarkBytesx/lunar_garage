@@ -46,9 +46,18 @@ end
 ---@param model number
 ---@param coords vector4
 ---@param type string
+---@param source? number
 ---@return number
-function Utils.createVehicle(model, coords, type)
+function Utils.createVehicle(model, coords, type, source)
     local vehicle = CreateVehicleServerSetter(model, type, coords.x, coords.y, coords.z - 0.70, coords.w)
+
+    -- Auto-assign routing bucket if player is in an isolated dimension (e.g. Hangout Bucket 100)
+    if source then
+        local bucket = GetPlayerRoutingBucket(source)
+        if bucket and bucket ~= 0 then
+            SetEntityRoutingBucket(vehicle, bucket)
+        end
+    end
 
     for seatIndex = -1, 6 do
         local ped = GetPedInVehicleSeat(vehicle, seatIndex)

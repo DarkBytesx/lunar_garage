@@ -11,16 +11,19 @@ Queries = {
     transferVehiclePlayer = 'UPDATE %s SET owner = ? WHERE TRIM(plate) = ?',
     transferVehicleSociety = 'UPDATE %s SET job = ? WHERE TRIM(plate) = ?',
     withdrawVehicleSociety = 'UPDATE %s SET job = NULL WHERE TRIM(plate) = ?',
-    getStoredGarage = 'SELECT * FROM %s WHERE owner = ? and type = ? and job is NULL and `stored` = 1'
+    getStoredGarage = 'SELECT * FROM %s WHERE owner = ? and type = ? and job is NULL and `stored` = 1',
+    getVehicleByPlate = 'SELECT plate FROM %s WHERE TRIM(plate) = ?'
 }
 
 local table
 if Framework.name == 'es_extended' then
     table = 'owned_vehicles'
     Queries.setVehicleProps = 'UPDATE %s SET vehicle = ? WHERE TRIM(plate) = ?'
+    Queries.addVehicle = 'INSERT INTO %s (owner, plate, vehicle, type, job, `stored`) VALUES (?, ?, ?, ?, NULL, ?)'
 elseif Framework.name == 'qb-core' then
     table = 'player_vehicles'
     Queries.setVehicleProps = 'UPDATE %s SET mods = ? WHERE TRIM(plate) = ?'
+    Queries.addVehicle = 'INSERT INTO %s (license, citizenid, vehicle, hash, mods, plate, state, type, job, `stored`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)'
 else
     error(('%s framework isn\'t supported by default, you have to implement it yourself.'))
 end
